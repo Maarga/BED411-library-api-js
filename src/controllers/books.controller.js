@@ -35,6 +35,14 @@ function buildWhere(query) {
     where.price = price;
   }
 
+    if (query.authorIds) {
+    const ids = query.authorIds.split(",").map(Number);   // "1,3" → [1, 3]
+    if (ids.some(Number.isNaN)) {
+      throw { status: 400, message: "authorIds буруу байна" };
+    }
+    where.authorId = { in: ids };
+  }
+  
   return where;
 }
 
