@@ -81,7 +81,11 @@ export async function list(req, res) {
 
   res.json({
     data: books,
-    meta: { page, limit, total, pages },
+        meta: {
+      page, limit, total, pages,
+      hasNext: page < pages,
+      hasPrev: page > 1,
+    },
   });
 }
 
