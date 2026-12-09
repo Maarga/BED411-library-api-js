@@ -1,13 +1,9 @@
 export function notFound(req, res) {
-  res.status(404).json({
-    message: "Route not found",
-    path: req.url
-  });
+  res.status(404).json({ message: "Route not found" });
 }
 
-export function errorHandler(error, req, res, next) {
-  console.error(error);
-  res.status(500).json({
-    message: "Internal server error"
-  });
+export function errorHandler(err, req, res, next) {
+  const status = err.status ?? 500;
+  if (status === 500) console.error(err);
+  res.status(status).json({ message: err.message ?? "Internal server error" });
 }
