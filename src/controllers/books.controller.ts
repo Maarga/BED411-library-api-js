@@ -1,11 +1,10 @@
 import type { Request, Response } from "express";
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { notFound, badRequest } from "../errors.js";
+import { getValid } from "../utils/valid.js";
+import { toPage } from "../utils/page.js";
 import type { CreateBook, UpdateBook, ListQuery, IdParams } from "../schemas/book.js";
-
-function prismaCode(error: unknown) {
-  return error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
-}
 
 function buildWhere(query: ListQuery): Prisma.BookWhereInput {
   const where: Prisma.BookWhereInput = {};
@@ -34,7 +33,7 @@ function buildWhere(query: ListQuery): Prisma.BookWhereInput {
   if (query.authorIds) {
     const ids = query.authorIds.split(",").map(Number);   // "1,3" → [1, 3]
     if (ids.some(Number.isNaN)) {
-      throw { status: 400, message: "authorIds буруу байна" };
+      throw badRequest("authorIds буруу байна", "authorIds");
     }
     where.authorId = { in: ids };
   }
@@ -48,125 +47,78 @@ function buildOrderBy(query: ListQuery): Prisma.BookOrderByWithRelationInput {
   return orderBy;
 }
 
-function getPaging(query: ListQuery) {
-  const page = query.page;
-  const limit = query.limit;
-  return { page, limit, skip: (page - 1) * limit };
-}
-
-function searchBooks(q: string) {
-  return prisma.book.findMany({
-    where: { title: { contains: q, mode: "insensitive" } },
-    include: { author: true },
-    orderBy: { id: "asc" }
-  });
-}
-
 export async function list(req: Request, res: Response) {
-  const query = req.valid!.query as ListQuery;
-  const { page, limit, skip } = getPaging(query);
+  const query = getValid<ListQuery>(req, "query");
+  const { page, limit } = query;
   const where = buildWhere(query);
   const orderBy = buildOrderBy(query);
 
   const [books, total] = await Promise.all([
-    prisma.book.findMany({ where, orderBy, skip, take: limit, include: { author: true } }),
+    prisma.book.findMany({
+      where, orderBy, skip: (page - 1) * limit, take: limit, include: { author: true },
+    }),
     prisma.book.count({ where }),
   ]);
 
-  const pages = Math.ceil(total / limit);
-
-  res.json({
-    data: books,
-    meta: {
-      page, limit, total, pages,
-      hasNext: page < pages,
-      hasPrev: page > 1,
-    },
-  });
+  res.json(toPage(books, total, page, limit));
 }
 
 export async function search(req: Request, res: Response) {
   const q = req.query.q;
 
   if (typeof q !== "string" || q === "") {
-    res.status(400).json({ message: "q is required" });
-    return;
+    throw badRequest("q is required", "q");
   }
 
-  const books = await searchBooks(q);
+  const books = await prisma.book.findMany({
+    where: { title: { contains: q, mode: "insensitive" } },
+    include: { author: true },
+    orderBy: { id: "asc" },
+  });
   res.json({ count: books.length, data: books });
 }
 
 export async function getOne(req: Request, res: Response) {
-  const { id } = req.valid!.params as IdParams;
+  const { id } = getValid<IdParams>(req, "params");
 
   const book = await prisma.book.findUnique({
     where: { id },
-    include: { author: true }
+    include: { author: true },
   });
 
   if (!book) {
-    res.status(404).json({ message: "Book not found" });
-    return;
+    throw notFound("Ном");
   }
 
   res.json(book);
 }
 
 export async function create(req: Request, res: Response) {
-  const body = req.valid!.body as CreateBook;
+  const body = getValid<CreateBook>(req);
 
-  try {
-    const book = await prisma.book.create({
-      data: body,
-      include: { author: true }
-    });
+  const book = await prisma.book.create({
+    data: body,
+    include: { author: true },
+  });
 
-    res.status(201).json(book);
-  } catch (error) {
-    if (prismaCode(error) === "P2003") {
-      res.status(400).json({ message: "Зохиолч олдсонгүй" });
-      return;
-    }
-    throw error;
-  }
+  res.status(201).json(book);
 }
 
 export async function update(req: Request, res: Response) {
-  const { id } = req.valid!.params as IdParams;
-  const body = req.valid!.body as UpdateBook;
+  const { id } = getValid<IdParams>(req, "params");
+  const body = getValid<UpdateBook>(req);
 
-  try {
-    const book = await prisma.book.update({
-      where: { id },
-      data: body
-    });
+  const book = await prisma.book.update({
+    where: { id },
+    data: body,
+  });
 
-    res.json(book);
-  } catch (error) {
-    if (prismaCode(error) === "P2025") {
-      res.status(404).json({ message: "Book not found" });
-      return;
-    }
-    if (prismaCode(error) === "P2003") {
-      res.status(400).json({ message: "Зохиолч олдсонгүй" });
-      return;
-    }
-    throw error;
-  }
+  res.json(book);
 }
 
 export async function remove(req: Request, res: Response) {
-  const { id } = req.valid!.params as IdParams;
+  const { id } = getValid<IdParams>(req, "params");
 
-  try {
-    await prisma.book.delete({ where: { id } });
-    res.status(204).end();
-  } catch (error) {
-    if (prismaCode(error) === "P2025") {
-      res.status(404).json({ message: "Book not found" });
-      return;
-    }
-    throw error;
-  }
+  await prisma.book.delete({ where: { id } });
+  res.status(204).end();
 }
