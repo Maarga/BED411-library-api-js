@@ -1,0 +1,109 @@
+openapi: 3.0.3
+info:
+  title: Library API
+  version: 1.0.0
+  description: BED411 номын сангийн API
+servers:
+  - url: http://localhost:4000
+
+paths:
+  /books:
+    get:
+      summary: Номын жагсаалт
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10, maximum: 50 }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [title, price, createdAt]
+            default: createdAt
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: q
+          in: query
+          description: Гарчгаар хайх
+          schema: { type: string }
+        - name: authorId
+          in: query
+          description: Зохиолчийн id
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Номын жагсаалт
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookList"
+    post:
+      summary: Ном нэмэх
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, price, authorId]
+              properties:
+                title: { type: string }
+                price: { type: integer }
+                authorId: { type: integer }
+            example:
+              title: Node.js Advanced
+              price: 60000
+              authorId: 1
+      responses:
+        "201":
+          description: Үүссэн ном
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Book"
+        "400":
+          description: title, price, authorId дутуу
+
+  /books/{id}:
+    get:
+      summary: Нэг ном
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Олдсон ном
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Book"
+        "404":
+          description: Олдсонгүй
+
+components:
+  schemas:
+    Book:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        price: { type: integer }
+        authorId: { type: integer }
+    BookList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Book"
+        meta:
+          type: object
