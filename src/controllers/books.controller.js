@@ -1,10 +1,5 @@
 import { prisma } from "../db.js";
 
-function parseId(req) {
-  const id = Number(req.params.id);
-  return Number.isInteger(id) ? id : null;
-}
-
 function buildWhere(query) {
   const where = {};
 
@@ -36,10 +31,10 @@ function buildWhere(query) {
   }
 
   if (query.authorIds) {
-  const ids = query.authorIds.split(",").map(Number);   // "1,3" → [1, 3]
-  if (ids.some(Number.isNaN)) {
-    throw { status: 400, message: "authorIds буруу байна" };
-  }
+    const ids = query.authorIds.split(",").map(Number);   // "1,3" → [1, 3]
+    if (ids.some(Number.isNaN)) {
+      throw { status: 400, message: "authorIds буруу байна" };
+    }
     where.authorId = { in: ids };
   }
 
@@ -68,9 +63,10 @@ function searchBooks(q) {
 }
 
 export async function list(req, res) {
-  const { page, limit, skip } = getPaging(req.query);
-  const where = buildWhere(req.query);
-  const orderBy = buildOrderBy(req.query);
+  const query = req.valid.query;
+  const { page, limit, skip } = getPaging(query);
+  const where = buildWhere(query);
+  const orderBy = buildOrderBy(query);
 
   const [books, total] = await Promise.all([
     prisma.book.findMany({ where, orderBy, skip, take: limit, include: { author: true } }),
@@ -81,7 +77,7 @@ export async function list(req, res) {
 
   res.json({
     data: books,
-      meta: {
+    meta: {
       page, limit, total, pages,
       hasNext: page < pages,
       hasPrev: page > 1,
@@ -101,15 +97,11 @@ export async function search(req, res) {
 }
 
 export async function getOne(req, res) {
-  const id = parseId(req);
-
-  if (id === null) {
-    return res.status(400).json({ message: "Invalid id" });
-  }
+  const id = req.valid.params.id;
 
   const book = await prisma.book.findUnique({
     where: { id },
-    include: { author: true } // NEW
+    include: { author: true }
   });
 
   if (!book) {
@@ -120,19 +112,9 @@ export async function getOne(req, res) {
 }
 
 export async function create(req, res) {
-  const { title, price, authorId } = req.body; // NEW: authorId
-
-  // NEW: authorId must be a number
-  if (!title || typeof price !== "number" || typeof authorId !== "number") {
-    return res
-      .status(400)
-      .json({ message: "title, price and authorId are required" });
-  }
-
-  // NEW: try/catch for P2003 (that author doesn't exist)
   try {
     const book = await prisma.book.create({
-      data: { title, price, authorId },
+      data: req.valid.body,
       include: { author: true }
     });
 
@@ -146,18 +128,12 @@ export async function create(req, res) {
 }
 
 export async function update(req, res) {
-  const id = parseId(req);
-
-  if (id === null) {
-    return res.status(400).json({ message: "Invalid id" });
-  }
-
-  const { id: _id, createdAt: _createdAt, ...changes } = req.body;
+  const id = req.valid.params.id;
 
   try {
     const book = await prisma.book.update({
       where: { id },
-      data: changes
+      data: req.valid.body
     });
 
     res.json(book);
@@ -165,7 +141,6 @@ export async function update(req, res) {
     if (error.code === "P2025") {
       return res.status(404).json({ message: "Book not found" });
     }
-    // NEW: PATCH with an authorId that doesn't exist
     if (error.code === "P2003") {
       return res.status(400).json({ message: "Зохиолч олдсонгүй" });
     }
@@ -174,11 +149,7 @@ export async function update(req, res) {
 }
 
 export async function remove(req, res) {
-  const id = parseId(req);
-
-  if (id === null) {
-    return res.status(400).json({ message: "Invalid id" });
-  }
+  const id = req.valid.params.id;
 
   try {
     await prisma.book.delete({ where: { id } });

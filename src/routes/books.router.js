@@ -1,13 +1,20 @@
 import { Router } from "express";
 import * as c from "../controllers/books.controller.js";
+import { validate } from "../middlewares/validate.js";
+import {
+  createBookSchema,
+  updateBookSchema,
+  listQuerySchema,
+  idParams,
+} from "../schemas/book.js";
 
 const router = Router();
 
-router.get("/", c.list);
-router.get("/search", c.search);   
-router.get("/:id", c.getOne);     
-router.post("/", c.create);
-router.patch("/:id", c.update);
-router.delete("/:id", c.remove);
+router.get("/", validate(listQuerySchema, "query"), c.list);
+router.get("/search", c.search);
+router.get("/:id", validate(idParams, "params"), c.getOne);
+router.post("/", validate(createBookSchema), c.create);
+router.patch("/:id", validate(idParams, "params"), validate(updateBookSchema), c.update);
+router.delete("/:id", validate(idParams, "params"), c.remove);
 
 export default router;
