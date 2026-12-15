@@ -2,11 +2,13 @@ import "dotenv/config";
 import express from "express";
 import booksRouter from "./routes/books.router.js";
 import authorsRouter from "./routes/authors.router.js";
+import authRouter from "./routes/auth.router.js"; 
 import { logger } from "./middlewares/logger.js";
 import { notFound, errorHandler } from "./middlewares/error.js";
 import swaggerUi from "swagger-ui-express";
 import YAML from "yaml";
 import fs from "node:fs";
+
 
 const spec = YAML.parse(fs.readFileSync("./openapi.yaml", "utf8"));
 
@@ -27,6 +29,7 @@ app.get("/health", (req, res) => {
 });
 
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(spec));
+app.use("/auth", authRouter);
 app.use("/books", booksRouter);
 app.use("/authors", authorsRouter);
 
